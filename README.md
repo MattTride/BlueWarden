@@ -6,7 +6,7 @@
 
 ## 项目状态
 
-> 🚧 开发中，按里程碑分批提交。当前处于 **M1：项目脚手架**，检测功能尚未实现。下面「计划功能」一节描述的是设计目标，不是已完成的能力，实际进度以「路线图」为准。
+> 🚧 开发中，按里程碑分批提交。当前处于 **M2：日志解析器**，检测规则和命令行尚未实现——目前能把日志行解析成结构化事件，但还不会判断这是不是攻击。下面「计划功能」一节描述的是设计目标，不是已完成的能力，实际进度以「路线图」为准。
 
 ## 为什么做这个
 
@@ -23,7 +23,7 @@ PyHIDS 证明了"能不能写出会报警的检测代码"，但 SOC 分析师大
 ## 路线图
 
 - [x] M1　项目脚手架：README、LICENSE、`.gitignore`、包结构
-- [ ] M2　日志解析器：`auth.log` / 访问日志 → 结构化事件
+- [x] M2　日志解析器：`auth.log` / 访问日志 → 结构化事件
 - [ ] M3　检测规则引擎 + MITRE ATT&CK 映射表
 - [ ] M4　命令行入口 + 报告输出（控制台 / JSON）
 - [ ] M5　示例日志、使用演示、文档打磨
@@ -33,23 +33,26 @@ PyHIDS 证明了"能不能写出会报警的检测代码"，但 SOC 分析师大
 ## 运行要求
 
 - Python 3.10 及以上（暂定，随后续开发可能调整）。
-- 运行时无第三方依赖；开发依赖（`pytest`）会在 M2 随首批测试一起引入。
+- 运行时无第三方依赖；开发依赖仅 `pytest`（见 `requirements-dev.txt`）。
 
 ## 项目文件（目标结构）
 
-M1 阶段仅有骨架，下表标出各部分计划在哪个里程碑落地：
+M2 阶段已落地日志解析器和测试，下表标出其余部分计划在哪个里程碑落地：
 
 ```text
 .
 ├── bluewarden/
-│   ├── __init__.py       # 包版本标记（M1）
-│   ├── parsers/           # 日志解析器（M2）
-│   ├── rules/              # 检测规则 + ATT&CK 映射（M3）
-│   ├── cli.py               # 命令行入口（M4）
-│   └── report.py          # 报告输出（M4）
-├── tests/                   # pytest 单元测试（M2 起）
-├── sample_logs/            # 演示用样本日志（M5）
-├── requirements-dev.txt   # 开发依赖：pytest（M2）
+│   ├── __init__.py
+│   ├── parsers/
+│   │   ├── __init__.py
+│   │   ├── ssh_auth.py      # SSH 认证日志解析（M2）
+│   │   └── access_log.py    # Nginx/Apache 访问日志解析（M2）
+│   ├── rules/               # 检测规则 + ATT&CK 映射（M3）
+│   ├── cli.py                # 命令行入口（M4）
+│   └── report.py           # 报告输出（M4）
+├── tests/                    # pytest 单元测试（M2 起）
+├── sample_logs/             # 演示用样本日志（M5）
+├── requirements-dev.txt    # 开发依赖：pytest
 ├── README.md
 ├── LICENSE
 └── .gitignore
@@ -57,8 +60,21 @@ M1 阶段仅有骨架，下表标出各部分计划在哪个里程碑落地：
 
 ## 开发说明
 
-- 解析器与规则引擎目标是不依赖真实文件系统或网络，用合成日志行即可做单元测试——借鉴 PyHIDS 里"领域逻辑与基础设施分层"的做法。
-- 每条检测规则都会注明对应的 MITRE ATT&CK 技术编号作为判定依据，而不是拍脑袋写正则。
+- 解析器只做「文本 → 结构化事件」，不做任何攻击判定，判定逻辑留给 M3 的规则引擎——两者职责分离，解析器可以脱离规则单独测试。
+- `ssh_auth.parse_line` 把「当前年份」做成可选参数而不是在函数内部读 `datetime.now()`：auth.log 本身不含年份，这样测试可以传入固定年份，断言结果不随运行日期漂移。
+- 两个解析器都是「宽进严出」：能识别的行返回结构化事件，格式不认识或不相关的行直接返回 `None` 并跳过，不会因为日志里混了无关行（如 `CRON` 记录）就让整个文件解析失败。
+- 每条检测规则（M3 起）都会注明对应的 MITRE ATT&CK 技术编号作为判定依据，而不是拍脑袋写正则。
+
+## 运行测试
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+python3 -m pytest -v
+```
+
+当前 12 个测试全部通过，不联网、不依赖真实日志文件，全部使用 pytest 的 `tmp_path` 临时目录。
 
 ## License
 
@@ -84,9 +100,10 @@ day-to-day work — real-time monitoring and after-the-fact triage.
 ## Status
 
 > 🚧 Under active development, shipped milestone by milestone. Currently at
-> **M1: project scaffold** — no detection logic exists yet. The "Planned
-> features" section below describes design goals, not finished capability;
-> the roadmap reflects actual progress.
+> **M2: log parser** — no detection rules or CLI yet. Log lines can be
+> turned into structured events, but nothing judges whether they're an
+> attack. The "Planned features" section below describes design goals, not
+> finished capability; the roadmap reflects actual progress.
 
 ## Motivation
 
@@ -117,7 +134,7 @@ BlueWarden is meant to build.
 ## Roadmap
 
 - [x] M1  Project scaffold: README, LICENSE, `.gitignore`, package layout
-- [ ] M2  Log parser: `auth.log` / access log → structured events
+- [x] M2  Log parser: `auth.log` / access log → structured events
 - [ ] M3  Detection rule engine + MITRE ATT&CK mapping table
 - [ ] M4  CLI entry point + report output (console / JSON)
 - [ ] M5  Sample logs, usage demo, documentation polish
@@ -128,25 +145,28 @@ project is not uploaded all at once.
 ## Requirements
 
 - Python 3.10 or newer (tentative, may change as development continues).
-- No third-party runtime dependencies; the development dependency
-  (`pytest`) arrives in M2 alongside the first tests.
+- No third-party runtime dependencies; the only development dependency is
+  `pytest` (see `requirements-dev.txt`).
 
 ## Project layout (target)
 
-Only the scaffold exists at M1 — the table below notes which milestone lands
-each piece:
+Parsers and tests are real as of M2 — the table below notes which milestone
+lands everything else:
 
 ```text
 .
 ├── bluewarden/
-│   ├── __init__.py       # package version marker (M1)
-│   ├── parsers/           # log parsers (M2)
-│   ├── rules/              # detection rules + ATT&CK mapping (M3)
-│   ├── cli.py               # command-line entry point (M4)
-│   └── report.py          # report output (M4)
-├── tests/                   # pytest unit tests (from M2)
-├── sample_logs/            # demo sample logs (M5)
-├── requirements-dev.txt   # dev dependency: pytest (M2)
+│   ├── __init__.py
+│   ├── parsers/
+│   │   ├── __init__.py
+│   │   ├── ssh_auth.py      # SSH auth log parser (M2)
+│   │   └── access_log.py    # Nginx/Apache access log parser (M2)
+│   ├── rules/               # detection rules + ATT&CK mapping (M3)
+│   ├── cli.py                # command-line entry point (M4)
+│   └── report.py           # report output (M4)
+├── tests/                    # pytest unit tests (from M2)
+├── sample_logs/             # demo sample logs (M5)
+├── requirements-dev.txt    # dev dependency: pytest
 ├── README.md
 ├── LICENSE
 └── .gitignore
@@ -154,11 +174,30 @@ each piece:
 
 ## Development notes
 
-- Parsers and the rule engine are meant to run without touching the real
-  filesystem or network — synthetic log lines are enough for unit tests,
-  borrowing PyHIDS's domain/infrastructure separation.
-- Every detection rule cites the MITRE ATT&CK technique ID behind it, rather
-  than being an unexplained regular expression.
+- Parsers only turn text into structured events — they make no attack
+  judgement at all. That's left entirely to the M3 rule engine, so parsers
+  stay testable independently of any detection logic.
+- `ssh_auth.parse_line` takes the year as an optional parameter instead of
+  reading `datetime.now()` internally: `auth.log` timestamps carry no year,
+  so tests can pass a fixed one and assert results that never drift with the
+  run date.
+- Both parsers are lenient on input: a recognised line becomes a structured
+  event, and anything unfamiliar or unrelated returns `None` and is skipped —
+  one stray `CRON` line in the log won't fail the whole file.
+- Every detection rule (from M3 on) cites the MITRE ATT&CK technique ID
+  behind it, rather than being an unexplained regular expression.
+
+## Running tests
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements-dev.txt
+python3 -m pytest -v
+```
+
+12 tests currently pass. None touch the network or a real log file — all of
+them use pytest's `tmp_path` fixture.
 
 ## License
 
