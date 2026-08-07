@@ -6,7 +6,7 @@
 
 ## 项目状态
 
-> 🚧 开发中，按里程碑分批提交。当前处于 **M3：检测规则引擎**，命令行尚未实现——检测逻辑已经可以在代码里调用并产出结果，但还没有 CLI，需要写几行 Python 才能跑起来。下面「计划功能」一节描述的是设计目标，不是全部已完成的能力，实际进度以「路线图」为准。
+> 🚧 开发中，按里程碑分批提交。当前处于 **M4：命令行入口**，核心功能已经可以直接跑起来（见下面「快速开始」）；还差示例日志和文档打磨（M5）。
 
 ## 为什么做这个
 
@@ -35,7 +35,7 @@ PyHIDS 证明了"能不能写出会报警的检测代码"，但 SOC 分析师大
 - [x] M1　项目脚手架：README、LICENSE、`.gitignore`、包结构
 - [x] M2　日志解析器：`auth.log` / 访问日志 → 结构化事件
 - [x] M3　检测规则引擎 + MITRE ATT&CK 映射表
-- [ ] M4　命令行入口 + 报告输出（控制台 / JSON）
+- [x] M4　命令行入口 + 报告输出（控制台 / JSON）
 - [ ] M5　示例日志、使用演示、文档打磨
 
 每个里程碑跑通后单独提交推送，不会一次性把整个项目上传完。
@@ -45,30 +45,76 @@ PyHIDS 证明了"能不能写出会报警的检测代码"，但 SOC 分析师大
 - Python 3.10 及以上（暂定，随后续开发可能调整）。
 - 运行时无第三方依赖；开发依赖仅 `pytest`（见 `requirements-dev.txt`）。
 
-## 项目文件（目标结构）
+## 快速开始
 
-解析器（M2）和规则引擎（M3）都已落地，下表标出剩余部分计划在哪个里程碑落地：
+```bash
+git clone https://github.com/MattTride/BlueWarden.git
+cd BlueWarden
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m bluewarden ssh-check --log /var/log/auth.log
+```
+
+## 使用方法
+
+```bash
+# 检测 SSH 暴力破解，默认 60 秒内失败 5 次判定
+python3 -m bluewarden ssh-check --log /var/log/auth.log
+
+# 自定义窗口和阈值，并额外写出 JSON 报告
+python3 -m bluewarden ssh-check --log /var/log/auth.log --window 120 --threshold 3 --json report.json
+
+# 检测 Web 层攻击探测 + 扫描行为（同时跑两条规则）
+python3 -m bluewarden web-check --log /var/log/nginx/access.log
+```
+
+发现可疑活动时退出码为 1，未发现时为 0，可以直接接入脚本：
+
+```bash
+python3 -m bluewarden ssh-check --log /var/log/auth.log || echo "检测到疑似 SSH 暴力破解"
+```
+
+示例输出：
+
+```text
+============================================================
+  BlueWarden 研判报告 —— /var/log/auth.log
+============================================================
+检出数量: 1
+============================================================
+
+[CRITICAL] 203.0.113.5 在 60 秒内 5 次 SSH 登录失败，疑似暴力破解
+  技术编号: T1110.001（Brute Force: Password Guessing）
+  IP: 203.0.113.5　次数: 5
+  时间窗口: 2026-08-07 21:00:00 → 2026-08-07 21:00:40
+  证据: Aug  7 21:00:00 host sshd[100]: Failed password for root from 203.0.113.5 port 50000 ssh2
+  证据: Aug  7 21:00:10 host sshd[100]: Failed password for root from 203.0.113.5 port 50001 ssh2
+  证据: Aug  7 21:00:20 host sshd[100]: Failed password for root from 203.0.113.5 port 50002 ssh2
+```
+
+## 项目文件
 
 ```text
 .
 ├── bluewarden/
 │   ├── __init__.py
+│   ├── __main__.py              # 支持 python3 -m bluewarden
+│   ├── cli.py                    # 命令行入口（ssh-check / web-check）
+│   ├── report.py                # 控制台 / JSON 报告输出
 │   ├── parsers/
 │   │   ├── __init__.py
-│   │   ├── ssh_auth.py         # SSH 认证日志解析（M2）
-│   │   └── access_log.py       # Nginx/Apache 访问日志解析（M2）
-│   ├── rules/
-│   │   ├── __init__.py
-│   │   ├── finding.py          # 统一的检测结果结构（M3）
-│   │   ├── attack_mapping.py   # ATT&CK 技术编号映射表（M3）
-│   │   ├── ssh_bruteforce.py   # SSH 暴力破解检测（M3）
-│   │   ├── web_attacks.py      # Web 层攻击探测（M3）
-│   │   └── scan_detection.py   # 扫描行为探测（M3）
-│   ├── cli.py                   # 命令行入口（M4）
-│   └── report.py              # 报告输出（M4）
-├── tests/                       # pytest 单元测试
-├── sample_logs/                # 演示用样本日志（M5）
-├── requirements-dev.txt       # 开发依赖：pytest
+│   │   ├── ssh_auth.py           # SSH 认证日志解析
+│   │   └── access_log.py         # Nginx/Apache 访问日志解析
+│   └── rules/
+│       ├── __init__.py
+│       ├── finding.py            # 统一的检测结果结构
+│       ├── attack_mapping.py     # ATT&CK 技术编号映射表
+│       ├── ssh_bruteforce.py     # SSH 暴力破解检测
+│       ├── web_attacks.py        # Web 层攻击探测
+│       └── scan_detection.py     # 扫描行为探测
+├── tests/                         # pytest 单元测试
+├── sample_logs/                  # 演示用样本日志（M5）
+├── requirements-dev.txt         # 开发依赖：pytest
 ├── README.md
 ├── LICENSE
 └── .gitignore
@@ -82,6 +128,8 @@ PyHIDS 证明了"能不能写出会报警的检测代码"，但 SOC 分析师大
 - 三条规则统一产出 `Finding`，字段一致（技术编号、等级、IP、证据……），报告输出和 CLI 不需要关心是哪条规则产出的，直接遍历 `Finding` 列表即可。
 - `ssh_bruteforce` 和 `scan_detection` 用的是同一种滑动窗口算法（同 IP 在窗口内计数达标即判定），`web_attacks` 则是无状态的单条匹配——攻击特征命中一次就是证据，不需要靠次数积累。
 - 每条检测规则都在代码注释里写明对应的 MITRE ATT&CK 技术编号和判定依据，而不是一段不知道为什么这样写的正则表达式。
+- `cli.py` 只做「解析参数 → 调用解析器 → 调用规则 → 交给 report 输出」的胶水工作，不包含任何判定逻辑；`web-check` 会依次跑 `web_attacks` 和 `scan_detection` 两条规则，结果合并输出。
+- 退出码沿用 PyHIDS 的约定：发现异常返回 1，未发现返回 0，方便直接接入 shell 脚本或 cron。
 
 ## 运行测试
 
@@ -92,7 +140,14 @@ pip install -r requirements-dev.txt
 python3 -m pytest -v
 ```
 
-当前 25 个测试全部通过，不联网、不依赖真实日志文件，全部使用 pytest 的 `tmp_path` 临时目录和手工构造的事件对象。
+当前 34 个测试全部通过，不联网、不依赖真实日志文件，全部使用 pytest 的 `tmp_path` 临时目录和手工构造的事件对象。
+
+## 注意事项
+
+- 日志格式覆盖范围有意保持窄：SSH 只认 Linux syslog 风格的 `auth.log`，访问日志只认 Nginx/Apache 的 combined 格式。其它格式（journald、IIS、自定义格式）不会报错，只是识别不出来、被跳过。
+- Web 攻击特征匹配是偏宽松的正则，目标是给分析师一条值得复核的线索，不是终审判决——遇到刚好包含匹配子串的正常请求会产生误报。
+- 控制台报告目前只有中文，还没有 `--lang` 参数。
+- `ssh_bruteforce` 和 `scan_detection` 目前每个 IP 命中阈值后就 `break`，只报告第一个达标的窗口，不会把该 IP 之后的每一次爆发都单独列出——够用于告警，但不是完整时间线。
 
 ## License
 
@@ -118,11 +173,8 @@ day-to-day work — real-time monitoring and after-the-fact triage.
 ## Status
 
 > 🚧 Under active development, shipped milestone by milestone. Currently at
-> **M3: detection rule engine** — no CLI yet. Detection logic can already be
-> called from code and produces results, but there's no command line — you'd
-> need a few lines of Python to run it. The "Planned features" section below
-> describes design goals, not everything that's finished yet; the roadmap
-> reflects actual progress.
+> **M4: CLI entry point** — the core functionality already runs end to end
+> (see Quick start below); only sample logs and doc polish (M5) are left.
 
 ## Motivation
 
@@ -167,7 +219,7 @@ accumulate a count first.
 - [x] M1  Project scaffold: README, LICENSE, `.gitignore`, package layout
 - [x] M2  Log parser: `auth.log` / access log → structured events
 - [x] M3  Detection rule engine + MITRE ATT&CK mapping table
-- [ ] M4  CLI entry point + report output (console / JSON)
+- [x] M4  CLI entry point + report output (console / JSON)
 - [ ] M5  Sample logs, usage demo, documentation polish
 
 Each milestone is committed and pushed on its own once it's working — the
@@ -179,31 +231,80 @@ project is not uploaded all at once.
 - No third-party runtime dependencies; the only development dependency is
   `pytest` (see `requirements-dev.txt`).
 
-## Project layout (target)
+## Quick start
 
-Both parsers (M2) and the rule engine (M3) are real now — the table below
-notes which milestone lands everything else:
+```bash
+git clone https://github.com/MattTride/BlueWarden.git
+cd BlueWarden
+python3 -m venv .venv
+source .venv/bin/activate
+python3 -m bluewarden ssh-check --log /var/log/auth.log
+```
+
+## Usage
+
+```bash
+# SSH brute force detection, default 5 failures within 60s
+python3 -m bluewarden ssh-check --log /var/log/auth.log
+
+# Custom window/threshold, plus a JSON report
+python3 -m bluewarden ssh-check --log /var/log/auth.log --window 120 --threshold 3 --json report.json
+
+# Web-layer attack probing + scan detection (runs both rules)
+python3 -m bluewarden web-check --log /var/log/nginx/access.log
+```
+
+Exit code is 1 when something is found, 0 otherwise, so it composes into scripts:
+
+```bash
+python3 -m bluewarden ssh-check --log /var/log/auth.log || echo "possible SSH brute force detected"
+```
+
+Sample output:
+
+```text
+============================================================
+  BlueWarden 研判报告 —— /var/log/auth.log
+============================================================
+检出数量: 1
+============================================================
+
+[CRITICAL] 203.0.113.5 在 60 秒内 5 次 SSH 登录失败，疑似暴力破解
+  技术编号: T1110.001（Brute Force: Password Guessing）
+  IP: 203.0.113.5　次数: 5
+  时间窗口: 2026-08-07 21:00:00 → 2026-08-07 21:00:40
+  证据: Aug  7 21:00:00 host sshd[100]: Failed password for root from 203.0.113.5 port 50000 ssh2
+  证据: Aug  7 21:00:10 host sshd[100]: Failed password for root from 203.0.113.5 port 50001 ssh2
+  证据: Aug  7 21:00:20 host sshd[100]: Failed password for root from 203.0.113.5 port 50002 ssh2
+```
+
+> The console report is Chinese-only for now — it's aimed at the same
+> Chinese-speaking SOC audience as PyHIDS's dashboard. English report output
+> may be added later (see Caveats near the end of this README).
+
+## Project layout
 
 ```text
 .
 ├── bluewarden/
 │   ├── __init__.py
+│   ├── __main__.py              # enables python3 -m bluewarden
+│   ├── cli.py                    # CLI entry point (ssh-check / web-check)
+│   ├── report.py                # console / JSON report output
 │   ├── parsers/
 │   │   ├── __init__.py
-│   │   ├── ssh_auth.py         # SSH auth log parser (M2)
-│   │   └── access_log.py       # Nginx/Apache access log parser (M2)
-│   ├── rules/
-│   │   ├── __init__.py
-│   │   ├── finding.py          # shared detection-result type (M3)
-│   │   ├── attack_mapping.py   # ATT&CK technique ID table (M3)
-│   │   ├── ssh_bruteforce.py   # SSH brute force detection (M3)
-│   │   ├── web_attacks.py      # web-layer attack probing (M3)
-│   │   └── scan_detection.py   # scan-burst detection (M3)
-│   ├── cli.py                   # command-line entry point (M4)
-│   └── report.py              # report output (M4)
-├── tests/                       # pytest unit tests
-├── sample_logs/                # demo sample logs (M5)
-├── requirements-dev.txt       # dev dependency: pytest
+│   │   ├── ssh_auth.py           # SSH auth log parser
+│   │   └── access_log.py         # Nginx/Apache access log parser
+│   └── rules/
+│       ├── __init__.py
+│       ├── finding.py            # shared detection-result type
+│       ├── attack_mapping.py     # ATT&CK technique ID table
+│       ├── ssh_bruteforce.py     # SSH brute force detection
+│       ├── web_attacks.py        # web-layer attack probing
+│       └── scan_detection.py     # scan-burst detection
+├── tests/                         # pytest unit tests
+├── sample_logs/                  # demo sample logs (M5)
+├── requirements-dev.txt         # dev dependency: pytest
 ├── README.md
 ├── LICENSE
 └── .gitignore
@@ -230,6 +331,11 @@ notes which milestone lands everything else:
   no count needed.
 - Every rule documents the MITRE ATT&CK technique ID and rationale behind it
   in its module docstring, rather than being an unexplained regex.
+- `cli.py` is pure glue: parse arguments → call the parser → call the rule(s)
+  → hand off to `report`. No detection logic lives there; `web-check` simply
+  runs both `web_attacks` and `scan_detection` and merges the results.
+- Exit codes follow the same convention as PyHIDS: 1 when something is found,
+  0 otherwise, so it composes directly into shell scripts and cron.
 
 ## Running tests
 
@@ -240,8 +346,23 @@ pip install -r requirements-dev.txt
 python3 -m pytest -v
 ```
 
-25 tests currently pass. None touch the network or a real log file — they
+34 tests currently pass. None touch the network or a real log file — they
 use pytest's `tmp_path` fixture and hand-built event objects.
+
+## Caveats
+
+- Log format coverage is intentionally narrow: Linux syslog-style `auth.log`
+  for SSH, and Nginx/Apache combined format for access logs. Other formats
+  (journald, IIS, custom log formats) are not recognised and are silently
+  skipped rather than raising an error.
+- The web attack signatures are intentionally broad regex matches, meant to
+  surface a lead for a human analyst to review — not a definitive verdict.
+  They will produce false positives on legitimate requests that happen to
+  contain matching substrings.
+- The console report is Chinese-only; there's no `--lang` flag yet.
+- `ssh_bruteforce` and `scan_detection` currently break on the first window
+  that meets the threshold per IP, rather than reporting every subsequent
+  window — enough to flag the IP, not a full timeline of every burst.
 
 ## License
 
