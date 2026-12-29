@@ -6,11 +6,13 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from .input import open_log
+
 ACCESS_LINE_PATTERN = re.compile(
     r'^(?P<ip>\S+)\s+\S+\s+\S+\s+'
     r'\[(?P<timestamp>[^\]]+)\]\s+'
     r'"(?P<method>[A-Z]+)\s+(?P<path>\S+)\s+[^"]*"\s+'
-    r'(?P<status>\d{3})\s+(?P<size>\S+)\s+'
+    r'(?P<status>\d{3})\s+(?P<size>[0-9]{1,20}|-)\s+'
     r'"(?P<referer>[^"]*)"\s+"(?P<user_agent>[^"]*)"'
 )
 
@@ -34,7 +36,10 @@ def parse_line(line: str) -> AccessLogEntry | None:
     if match is None:
         return None
 
-    timestamp = datetime.strptime(match.group("timestamp"), "%d/%b/%Y:%H:%M:%S %z")
+    try:
+        timestamp = datetime.strptime(match.group("timestamp"), "%d/%b/%Y:%H:%M:%S %z")
+    except ValueError:
+        return None
     size_str = match.group("size")
 
     return AccessLogEntry(
@@ -53,7 +58,7 @@ def parse_line(line: str) -> AccessLogEntry | None:
 def parse_file(path: str | Path) -> list[AccessLogEntry]:
     """逐行解析访问日志文件，返回所有能识别的记录，忽略不相关或格式不符的行。"""
     entries: list[AccessLogEntry] = []
-    with open(path, "r", encoding="utf-8") as handle:
+    with open_log(path) as handle:
         for line in handle:
             entry = parse_line(line)
             if entry is not None:

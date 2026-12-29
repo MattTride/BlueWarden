@@ -79,7 +79,7 @@ def test_json_report_written(tmp_path):
 
     assert exit_code == 1
     assert json_path.exists()
-    data = json.loads(json_path.read_text())
+    data = json.loads(json_path.read_text(encoding="utf-8"))
     assert len(data) == 1
     assert data[0]["technique_id"] == "T1110.001"
     assert data[0]["ip"] == "203.0.113.5"

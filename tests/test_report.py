@@ -49,6 +49,6 @@ def test_write_json_round_trips(tmp_path):
     path = tmp_path / "report.json"
     report.write_json([make_finding()], path)
 
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     assert len(data) == 1
     assert data[0]["ip"] == "203.0.113.5"

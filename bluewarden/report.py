@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from tempfile import NamedTemporaryFile
 from dataclasses import asdict
 from pathlib import Path
 
@@ -47,5 +48,12 @@ def to_json(findings: list[Finding]) -> list[dict]:
 
 def write_json(findings: list[Finding], path: str | Path) -> None:
     """把检测结果写成 JSON 文件。"""
-    with open(path, "w", encoding="utf-8") as handle:
-        json.dump(to_json(findings), handle, ensure_ascii=False, indent=2)
+    target = Path(path)
+    handle = NamedTemporaryFile(mode="w", dir=target.parent, encoding="utf-8", delete=False)
+    temp = Path(handle.name)
+    try:
+        with handle:
+            json.dump(to_json(findings), handle, ensure_ascii=False, indent=2)
+        temp.replace(target)
+    finally:
+        temp.unlink(missing_ok=True)

@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
+from .input import open_log
+
 SSH_LINE_PATTERN = re.compile(
     r"^(?P<timestamp>\w{3}\s+\d+\s+\d{2}:\d{2}:\d{2})"
     r"\s+\S+\s+sshd\[\d+\]:\s+"
@@ -40,7 +42,10 @@ def parse_line(line: str, *, year: int | None = None) -> SSHAuthEvent | None:
 
     timestamp_str = " ".join(match.group("timestamp").split())
     resolved_year = year or datetime.now().year
-    timestamp = datetime.strptime(f"{resolved_year} {timestamp_str}", "%Y %b %d %H:%M:%S")
+    try:
+        timestamp = datetime.strptime(f"{resolved_year} {timestamp_str}", "%Y %b %d %H:%M:%S")
+    except ValueError:
+        return None
 
     return SSHAuthEvent(
         timestamp=timestamp,
@@ -56,7 +61,7 @@ def parse_line(line: str, *, year: int | None = None) -> SSHAuthEvent | None:
 def parse_file(path: str | Path, *, year: int | None = None) -> list[SSHAuthEvent]:
     """逐行解析 auth.log 文件，返回所有能识别的 SSH 事件，忽略不相关的行。"""
     events: list[SSHAuthEvent] = []
-    with open(path, "r", encoding="utf-8") as handle:
+    with open_log(path) as handle:
         for line in handle:
             event = parse_line(line, year=year)
             if event is not None:

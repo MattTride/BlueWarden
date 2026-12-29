@@ -4,6 +4,8 @@
 
 它是 [PyHIDS](https://github.com/MattTride/PyHIDS)（实时主机入侵检测系统）的姊妹项目，两者分工不同：PyHIDS 回答"主机上正在发生什么"，BlueWarden 回答"日志里已经发生过什么"。合在一起大致覆盖了 SOC 分析师最核心的两类日常工作——实时监控和事后研判。
 
+[![Tests](https://github.com/MattTride/BlueWarden/actions/workflows/tests.yml/badge.svg)](https://github.com/MattTride/BlueWarden/actions/workflows/tests.yml) · [English](#status) · [样例日志](sample_logs/) · [示例报告](#sample-report)
+
 ## 项目状态
 
 > ✅ MVP 已完成（M1–M5）：日志解析、检测规则、命令行、示例日志和文档一应俱全，克隆下来即可用内置样例跑通一遍。后续会不会继续扩展（更多日志格式、更多规则）看情况，不承诺固定节奏。
@@ -70,11 +72,15 @@ python3 -m bluewarden web-check --log sample_logs/access.log
 python3 -m bluewarden ssh-check --log /var/log/auth.log --window 120 --threshold 3 --json report.json
 ```
 
-发现可疑活动时退出码为 1，未发现时为 0，可以直接接入脚本：
+### 归档日志与自动化
+
+两个命令都能直接读取 UTF-8 文本和 `.gz` 文件。分析不含年份的旧 SSH 日志时，用 `--year` 指定年份。跨年文件请按年份拆开处理。
 
 ```bash
-python3 -m bluewarden ssh-check --log /var/log/auth.log || echo "检测到疑似 SSH 暴力破解"
+python3 -m bluewarden ssh-check --log auth.log.1.gz --year 2024 --json report.json
 ```
+
+退出码 `0` 表示没有命中规则，`1` 表示检出可疑活动，`2` 表示参数或文件处理出错。无法匹配的行会被跳过，所以零命中也可能意味着日志格式不匹配。JSON 报告写入成功后才会替换旧报告，且不能与输入日志指向同一文件。
 
 `sample_logs/auth.log` 里混了正常噪音（`CRON`、`sudo`、成功登录、一个只有 2 次失败的良性尝试）和一段来自 `203.0.113.5` 的 6 次连续失败——`ssh-check` 跑出来长这样：
 
@@ -264,11 +270,17 @@ python3 -m bluewarden web-check --log sample_logs/access.log
 python3 -m bluewarden ssh-check --log /var/log/auth.log --window 120 --threshold 3 --json report.json
 ```
 
-Exit code is 1 when something is found, 0 otherwise, so it composes into scripts:
+### Archived logs and automation
+
+Both commands accept UTF-8 text and gzip files ending in `.gz`. For older SSH logs, set the missing year explicitly. Split logs spanning New Year before processing.
 
 ```bash
-python3 -m bluewarden ssh-check --log /var/log/auth.log || echo "possible SSH brute force detected"
+python3 -m bluewarden ssh-check --log auth.log.1.gz --year 2024 --json report.json
 ```
+
+Exit codes are `0` for no matches, `1` for findings and `2` for invalid arguments or file errors. Unrecognized lines are skipped, so check the log format before relying on a zero count. JSON output replaces the previous report only after a successful write. The CLI rejects output paths pointing to the input log.
+
+### Sample report
 
 `sample_logs/auth.log` mixes ordinary noise (`CRON`, `sudo`, successful
 logins, a benign 2-failure attempt) with a run of six consecutive failures
